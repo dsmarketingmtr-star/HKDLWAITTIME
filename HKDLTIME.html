@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HKDL Live Wait Times</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-gray-50 text-gray-900 font-sans">
+
+    <nav class="bg-blue-600 p-4 text-white shadow-lg sticky top-0 z-10">
+        <div class="container mx-auto flex justify-between items-center">
+            <h1 class="text-xl font-bold cursor-pointer" onclick="showListPage()">🏰 HKDL Wait Times</h1>
+            <button onclick="fetchData()" class="bg-blue-500 hover:bg-blue-400 px-3 py-1 rounded text-sm transition">Refresh</button>
+        </div>
+    </nav>
+
+    <main class="container mx-auto p-4 md:p-8">
+        
+        <div id="list-view">
+            <div class="mb-4">
+                <p class="text-gray-500 italic text-sm">Powered by Queue-Times.com</p>
+            </div>
+            <div class="overflow-x-auto rounded-lg shadow bg-white">
+                <table class="w-full text-left border-collapse">
+                    <thead class="bg-gray-100 border-b">
+                        <tr>
+                            <th class="p-4 font-semibold">Attraction</th>
+                            <th class="p-4 font-semibold">Status</th>
+                            <th class="p-4 font-semibold text-right">Wait Time</th>
+                        </tr>
+                    </thead>
+                    <tbody id="wait-table-body">
+                        </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="detail-view" class="hidden">
+            <button onclick="showListPage()" class="mb-6 text-blue-600 font-medium">← Back to List</button>
+            <h2 id="ride-name" class="text-3xl font-bold mb-2"></h2>
+            <div class="bg-white p-6 rounded-xl shadow-md">
+                <h3 class="text-gray-500 mb-4 uppercase tracking-wider text-xs font-bold">Trend Today</h3>
+                <canvas id="waitChart" height="150"></canvas>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const PARK_ID = 31; // Hong Kong Disneyland
+        const PROXY_URL = "https://corsproxy.io/?"; 
+        const API_URL = `https://queue-times.com/parks/${PARK_ID}/queue_times.json`;
+
+        let currentData = [];
+        let chartInstance = null;
+
+        // 1. Fetch live data
+        async function fetchData() {
+            const tableBody = document.getElementById('wait-table-body');
+            tableBody.innerHTML = '<tr><td colspan="3" class="p-10 text-center text-gray-400">Fetching live data...</td></tr>';
+            
+            try {
+                const response = await fetch(PROXY_URL + encodeURIComponent(API_URL));
+                const data = await response.json();
+                
+                // Flatten all "lands" into one array of rides
+                currentData = data.lands.flatMap(land => land.rides);
+                renderTable(currentData);
+            } catch (err) {
+                tableBody.innerHTML = '<tr><td colspan="3" class="p-10 text-center text-red-500">Error loading data. Try again later.</td></tr>';
+            }
+        }
+
+        // 2. Render Table
+        function renderTable(rides) {
+            const tableBody = document.getElementById('wait-table-body');
+            tableBody.innerHTML = '';
+
+            rides.sort((a, b) => b.wait_time - a.wait_time).forEach(ride => {
+                const row = document.createElement('tr');
+                row.className = "border-b hover:bg-gray-50 cursor-pointer transition";
+                row.onclick = () => showDetailPage(ride);
+
+                const statusColor = ride.is_open ? 'text-green-600' : 'text-red-500';
+                const waitColor = ride.wait_time > 45 ? 'bg-orange-100 text-orange-700' : 'bg-green-100 text-green-700';
+
+                row.innerHTML = `
+                    <td class="p-4 font-medium">${ride.name}</td>
+                    <td class="p-4 ${statusColor} font-bold">${ride.is_open ? 'OPEN' : 'CLOSED'}</td>
+                    <td class="p-4 text-right">
+                        <span class="px-3 py-1 rounded-full text-sm font-bold ${waitColor}">
+                            ${ride.is_open ? ride.wait_time + ' min' : '--'}
+                        </span>
+                    </td>
+                `;
+                tableBody.appendChild(row);
+            });
+        }
+
+        // 3. Navigation & Charting
+        function showDetailPage(ride) {
+            document.getElementById('list-view').classList.add('hidden');
+            document.getElementById('detail-view').classList.remove('hidden');
+            document.getElementById('ride-name').innerText = ride.name;
+
+            // Generate Mock Chart Data (Since live API only gives current time)
+            // In a real app, you would fetch historical data here.
+            renderChart();
+        }
+
+        function showListPage() {
+            document.getElementById('detail-view').classList.add('hidden');
+            document.getElementById('list-view').classList.remove('hidden');
+        }
+
+        function renderChart() {
+            const ctx = document.getElementById('waitChart').getContext('2d');
+            
+            if (chartInstance) chartInstance.destroy();
+
+            chartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: ['10am', '11am', '12pm', '1pm', '2pm', '3pm', '4pm', '5pm'],
+                    datasets: [{
+                        label: 'Wait Time (Minutes)',
+                        data: [15, 30, 45, 60, 55, 40, 35, 20], // Simulated data
+                        borderColor: '#2563eb',
+                        backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+        }
+
+        // Initial Load
+        fetchData();
+    </script>
+</body>
+</html>
